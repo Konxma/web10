@@ -59,3 +59,13 @@ npm run test:cov
 Jest виводить покриття інструкцій, гілок, функцій і рядків. HTML-звіт знаходиться у `coverage/lcov-report/index.html`. Звіт охоплює модуль каталогу, який є предметом Т11. E2E каталогу використовує ізольовану базу SQL.js у пам’яті. Тест сповіщень відкриває два справжні Socket.IO-з’єднання, а SMTP замінює тестовим провайдером. Для перевірки доставки SMTP використовуйте Mailpit за сценарієм Т10.
 
 [Відповіді для захисту](docs/defense.md)
+
+## Результати перевірки
+
+![Клієнт Socket.IO і SSE](docs/screenshots/t10-client.png)
+
+![Лист у Mailpit](docs/screenshots/t10-mailpit.png)
+
+![Авторизований запит у Swagger](docs/screenshots/t11-swagger.png)
+
+![Покриття тестами](docs/screenshots/t11-coverage.png)
