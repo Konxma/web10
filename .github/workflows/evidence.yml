@@ -59,9 +59,10 @@ jobs:
               await page.goto(base + '/api/docs');
               await page.getByRole('button', { name: 'Authorize', exact: true }).first().click();
               await page.locator('.auth-container input').fill(accessToken);
-              await page.locator('.dialog-ux').getByRole('button', { name: 'Authorize', exact: true }).click();
-              await page.locator('.dialog-ux').getByRole('button', { name: 'Close', exact: true }).last().click();
+              await page.locator('.auth-container input').press('Enter');
+              await page.locator('button.btn-done').first().click();
               const op = page.locator('.opblock-post').filter({ hasText: '/pet-products' });
+              console.log('Swagger dialog submitted');
               await op.locator('.opblock-summary-control').click();
               await op.getByRole('button', { name: 'Try it out' }).click();
               await op.locator('textarea').fill(JSON.stringify({ title: 'Корм для котів', price: 249.9, animalType: 'cat' }));
