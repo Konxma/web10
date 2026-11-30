@@ -1,71 +1,70 @@
-# Web10 — зоотовари
+# Web10 — одяг та взуття
 
-Практичні роботи №10 і №11 з розробки вебзастосунків. Предметна область — варіант №10, «Зоотовари».
+Практичні роботи №10 і №11. **№23 у журналі · варіант №3 «Одяг та взуття».** Проєкт продовжує [lab9WEB](https://github.com/Konxma/lab9WEB) та використовує його каталог, PostgreSQL, міграції, JWT і ролі ADMIN, STYLIST, BUYER.
 
-| Робота | Реалізація | Код |
-| --- | --- | --- |
-| Т10 | Socket.IO, широкомовлення, кімнати, SSE, email через Nodemailer та Mailpit | [Сповіщення](src/notifications), [вебклієнт](public/client.html) |
-| Т11 | Каталог на TypeORM, Jest, Supertest, покриття, OpenAPI та Bearer JWT | [Каталог](src/pet-products), [E2E-тести](test) |
+| Робота | Код |
+| --- | --- |
+| Т10 · Комунікація в реальному часі та нотифікації | [Модуль сповіщень](src/notifications), [вебклієнт](public/client.html) |
+| Т11 · Тестування та документування API | [Каталог](src/clothes), [тести Jest і Supertest](test), [Swagger](src/swagger.ts) |
 
 ## Запуск
 
-Потрібні Node.js 22+ і npm. Docker Compose потрібен для Mailpit або запуску всього проєкту в контейнерах. 
+Потрібні Node.js 22+, npm, PostgreSQL і Docker Compose для Mailpit. Перший запуск у PowerShell або Bash:
 
-```powershell
-npm install
-$env:ADMIN_KEY = 'local-demo-key'
-docker compose up -d mailpit
+```sh
+npm ci
+npm run setup
+docker compose up -d --wait
 npm run build
+npm run migration:run
 npm start
 ```
 
-У Bash замість присвоєння PowerShell використайте `export ADMIN_KEY=local-demo-key`. Для звичайного запуску TypeORM зберігає дані у файлі `web10.sqlite`. Контейнерний запуск використовує PostgreSQL.
-
-```powershell
-$env:ADMIN_KEY = 'local-demo-key'
-docker compose --profile full up --build -d
-```
+`npm run setup` створює локальний `.env` із різними JWT-секретами. Якщо продовжуєте на базі Т9, задайте її реквізити в `.env`. Нова міграція додає лише `collections.drop_started_at` і зберігає попередні дані. Налаштування облікових записів, ролей, міграцій і seed описані також у [README Т9](https://github.com/Konxma/lab9WEB#readme).
 
 | Адреса | Призначення |
 | --- | --- |
-| [client.html](http://localhost:3000/client.html) | Демонстрація Socket.IO, SSE та надсилання сповіщення |
-| [api/docs](http://localhost:3000/api/docs) | Swagger UI |
-| [api/docs-json](http://localhost:3000/api/docs-json) | OpenAPI JSON |
-| [Mailpit](http://localhost:8025) | Перехоплені HTML-листи |
+| [Вебклієнт](http://localhost:3000/client.html) | Кімнати, broadcast і SSE |
+| [Swagger UI](http://localhost:3000/api/docs) | Тестування REST і JWT |
+| [OpenAPI JSON](http://localhost:3000/api/docs-json) | Машинозчитувана специфікація |
+| [Mailpit](http://localhost:8025) | Приймання та перегляд тестового листа |
 
-## Т10 — демонстрація
+## Т10 · Старт продажу
 
-1. Відкрийте клієнт у двох вкладках. Натисніть **Ping** і перевірте відповідь `pong` з часом сервера.
-2. Натисніть **Надіслати всім**. `globalAlert` з’явиться в обох вкладках.
-3. Приєднайте першу вкладку до `reminder_101`, а другу до `reminder_202`. У формі введіть ключ адміністратора, залиште ID `101` і надішліть сповіщення.
-4. Подія `feedingPlanUpdated` з’явиться у першій вкладці. Відкрийте Mailpit і перевірте HTML-лист із раціоном та графіком ліків.
-5. Натисніть **Вийти** і повторіть надсилання. Перша вкладка більше не отримає подію кімнати. Потік SSE продовжить показувати час сервера та кількість сокетів раз на п’ять секунд.
+1. Зареєструйте користувача через `POST /auth/register` і локально надайте `npm run user:role -- stylist@example.com STYLIST`.
+2. Увійдіть через `POST /auth/login`, скопіюйте Access JWT і створіть колекцію через `POST /collections`. Запит потребує Bearer JWT ролі STYLIST або ADMIN.
+3. Відкрийте вебклієнт у двох вкладках. У першій оберіть колекцію й натисніть **Приєднатися**. У другій залиштеся поза кімнатою. Надішліть широкомовне повідомлення й перевірте його в обох вкладках.
+4. У першій вкладці заповніть форму старту. Подія `dropStarted` з’явиться тільки у `drop_<collectionId>`. Лист «Старт продажу сезонної колекції» з’явиться у Mailpit.
+5. Натисніть **Вийти**, щоб припинити отримання подій цієї кімнати. SSE продовжить показувати кількість відкритих сокетів кожні п’ять секунд.
 
-Кімнати клієнта у цьому навчальному проєкті відкриті для підписки. Подія кімнати передає лише ID, час і факт оновлення. Деталі графіка доступні у тестовому листі.
+`POST /collections/:id/drop` зберігає час першого старту, надсилає групову подію та лист. Повторний виклик повторює сповіщення з початковим часом. Якщо SMTP відмовляє, сервер повертає 502 зі статусом доставки, а час старту і WebSocket-подія вже опубліковані.
 
-## Т11 — демонстрація
+## Т11 · Swagger і тести
 
-1. У Swagger UI виконайте `POST /auth/token` з тілом `{"adminKey":"local-demo-key"}`.
-2. Скопіюйте `accessToken` у поле **Authorize** без префікса `Bearer`.
-3. Виконайте `POST /pet-products` з тілом `{"title":"Корм для котів","price":249.9,"animalType":"cat"}`. Очікується HTTP 201. Скопіюйте `id` для GET і PATCH.
-4. Спробуйте `animalType: "dragon"` з токеном. Очікується HTTP 400. Після **Logout** у діалозі авторизації повторіть створення, щоб перевірити HTTP 401.
+1. У Swagger виконайте `POST /auth/login` і вставте `accessToken` у **Authorize** без префікса Bearer.
+2. Виконайте `POST /clothes` зі справжнім UUID колекції. Розмір `M` повертає 201, `XXXL` повертає 400. Запит без JWT повертає 401, а покупець отримує 403.
+3. Відкрийте `GET /clothes/{id}`, щоб перевірити збережений товар разом із матеріалами, колекцією й доглядом.
 
-```sh
+```powershell
 npm run test:unit
+$env:TEST_DB_NAME = 'web10_test'
 npm run test:e2e
 npm run test:cov
+npm run test:lab9
 ```
 
-Jest виводить покриття інструкцій, гілок, функцій і рядків. HTML-звіт знаходиться у `coverage/lcov-report/index.html`. Звіт охоплює модуль каталогу, який є предметом Т11. E2E каталогу використовує ізольовану базу SQL.js у пам’яті. Тест сповіщень відкриває два справжні Socket.IO-з’єднання, а SMTP замінює тестовим провайдером. Для перевірки доставки SMTP використовуйте Mailpit за сценарієм Т10.
+Заздалегідь створіть порожню PostgreSQL-базу `web10_test`. У Bash використайте `export TEST_DB_NAME=web10_test`. Тест Т9 скидає міграції в спеціальній тестовій базі. E2E Т10–Т11 використовує PostgreSQL з міграціями, HTTP Supertest і два Socket.IO-клієнти. Для Jest SMTP замінено тестовим провайдером, а для живої демонстрації використовується Mailpit. HTML-звіт тестового покриття розташований у `coverage/lcov-report/index.html`. Звіт вимірює лише сервіс і контролер каталогу.
 
-[Відповіді для захисту](docs/defense.md)
+Для контейнерної збірки передбачено `Dockerfile`. Міграції слід застосувати до PostgreSQL перед стартом сервера. Виробничий режим Т9 вимагає HTTPS для захищеної refresh-cookie.
+
+[Контрольні питання](docs/defense.md)
 
 ## Результати перевірки
 
-![Клієнт Socket.IO і SSE](docs/screenshots/t10-client.png)
+![Старт продажу колекції та SSE](docs/screenshots/t10-client.png)
 
-![Лист у Mailpit](docs/screenshots/t10-mailpit.png)
+![Лист про старт сезонної колекції у Mailpit](docs/screenshots/t10-mailpit.png)
 
-![Авторизований запит у Swagger](docs/screenshots/t11-swagger.png)
+![Авторизоване створення товару в Swagger](docs/screenshots/t11-swagger.png)
 
-![Покриття тестами](docs/screenshots/t11-coverage.png)
+![Покриття каталогу тестами](docs/screenshots/t11-coverage.png)

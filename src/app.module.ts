@@ -1,26 +1,21 @@
-import { Module } from '@nestjs/common';
-import { TypeOrmModule } from '@nestjs/typeorm';
-import { NotificationsModule } from './notifications/notifications.module';
-import { PetProductsModule } from './pet-products/pet-products.module';
 import { AuthModule } from './auth/auth.module';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { databaseOptions } from './database/data-source';
+import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
+import { ClothesModule } from './clothes/clothes.module';
+import { HomeModule } from './home/home.module';
+import { OrdersModule } from './orders/orders.module';
+import { SharedModule } from './shared/shared.module';
+import { HttpLoggingMiddleware } from './common/middleware/http-logger.middleware';
+
+import { NotificationsModule } from './notifications/notifications.module';
 
 @Module({
-  imports: [
-    TypeOrmModule.forRootAsync({
-      useFactory: () => {
-        const common = { autoLoadEntities: true, synchronize: true };
-        if (process.env.DATABASE_URL) {
-          return { ...common, type: 'postgres', url: process.env.DATABASE_URL };
-        }
-        if (process.env.NODE_ENV === 'test') {
-          return { ...common, type: 'sqljs' };
-        }
-        return { ...common, type: 'sqljs', location: 'web10.sqlite', autoSave: true };
-      },
-    }),
-    AuthModule,
-    PetProductsModule,
-    NotificationsModule,
-  ],
+  imports: [TypeOrmModule.forRoot({...databaseOptions, retryAttempts: 2}), AuthModule, HomeModule, SharedModule, ClothesModule, OrdersModule, NotificationsModule],
 })
-export class AppModule {}
+export class AppModule implements NestModule {
+  configure(consumer: MiddlewareConsumer): void {
+    // Nest 11 / Express 5 requires a named wildcard; braces include the root route.
+    consumer.apply(HttpLoggingMiddleware).forRoutes('{*path}');
+  }
+}

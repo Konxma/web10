@@ -1,6 +1,7 @@
 node_modules
 dist
-coverage
 .git
 .env
-*.sqlite
+coverage
+evidence
+docs/screenshots

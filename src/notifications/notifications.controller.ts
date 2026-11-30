@@ -1,38 +1,46 @@
-import {
-  BadRequestException, Body, Controller, HttpCode, Param, Patch, Sse, UseGuards,
-} from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { Body, Controller, HttpCode, Param, ParseUUIDPipe, Post, Sse } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiProperty, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { IsEmail } from 'class-validator';
 import { interval, map } from 'rxjs';
-import { AdminGuard } from '../auth/auth';
-import { EventsGateway, petIdPattern } from './events.gateway';
-import { FeedingPlanDto, NotificationsService } from './notifications.service';
+import { Public } from '../auth/decorators/public.decorator';
+import { Roles } from '../auth/decorators/roles.decorator';
+import { Role } from '../users/role.enum';
+import { EventsGateway } from './events.gateway';
+import { NotificationsService } from './notifications.service';
+
+class StartDropDto {
+  @ApiProperty({ description: 'Поштова адреса покупця', example: 'buyer@example.com' })
+  @IsEmail()
+  customerEmail!: string;
+}
 
 @ApiTags('Сповіщення')
-@Controller('notifications')
+@Controller()
 export class NotificationsController {
-  constructor(private readonly service: NotificationsService, private readonly events: EventsGateway) {}
+  constructor(private readonly events: EventsGateway, private readonly service: NotificationsService) {}
 
-  @Sse('events/stream')
-  @ApiOperation({ summary: 'Отримувати статистику сервера кожні 5 секунд' })
-  @ApiResponse({ status: 200, content: { 'text/event-stream': { schema: { type: 'string' } } } })
+  @Public()
+  @Sse('notifications/events/stream')
+  @ApiOperation({ summary: 'Отримувати статистику підключень кожні 5 секунд' })
+  @ApiResponse({ status: 200, description: 'Потік text/event-stream' })
   stream() {
     return interval(5000).pipe(map(tick => ({
       data: { tick: tick + 1, connections: this.events.connectionCount(), timestamp: new Date().toISOString() },
     })));
   }
 
-  @Patch('pets/:petId/feeding-plan')
+  @Roles(Role.ADMIN, Role.STYLIST)
+  @Post('collections/:id/drop')
   @HttpCode(200)
-  @UseGuards(AdminGuard)
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Сповістити власника про оновлення графіка' })
-  @ApiResponse({ status: 200, description: 'Лист і подію надіслано' })
-  @ApiResponse({ status: 400, description: 'Некоректні вхідні дані' })
-  @ApiResponse({ status: 401, description: 'JWT відсутній або недійсний' })
-  @ApiResponse({ status: 403, description: 'Потрібна роль адміністратора' })
-  @ApiResponse({ status: 502, description: 'Помилка доставки до SMTP' })
-  update(@Param('petId') petId: string, @Body() dto: FeedingPlanDto) {
-    if (!petIdPattern.test(petId)) throw new BadRequestException('Некоректний ідентифікатор тварини');
-    return this.service.updateFeedingPlan(petId, dto);
+  @ApiOperation({ summary: 'Запустити продаж колекції та сповістити покупця' })
+  @ApiResponse({ status: 200, description: 'Старт збережено, подію та лист надіслано' })
+  @ApiResponse({ status: 400, description: 'Некоректний UUID або email' })
+  @ApiResponse({ status: 401, description: 'Потрібен Access JWT' })
+  @ApiResponse({ status: 403, description: 'Потрібна роль ADMIN або STYLIST' })
+  @ApiResponse({ status: 404, description: 'Колекцію не знайдено' })
+  @ApiResponse({ status: 502, description: 'SMTP не прийняв лист' })
+  start(@Param('id', ParseUUIDPipe) id: string, @Body() dto: StartDropDto) {
+    return this.service.startDrop(id, dto.customerEmail);
   }
 }

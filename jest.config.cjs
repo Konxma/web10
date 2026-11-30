@@ -1,7 +1,6 @@
 module.exports = {
-  preset: 'ts-jest',
   testEnvironment: 'node',
-  testMatch: ['**/*.spec.ts', '**/*.e2e-spec.ts'],
-  collectCoverageFrom: ['src/pet-products/*.ts', '!**/*.spec.ts', '!**/*.module.ts'],
+  testMatch: ['**/*.unit-spec.cjs', '**/*.e2e-spec.cjs'],
+  collectCoverageFrom: ['dist/clothes/clothes.service.js', 'dist/clothes/clothes.controller.js'],
   coverageReporters: ['text', 'lcov'],
 };

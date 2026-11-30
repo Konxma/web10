@@ -1,0 +1,111 @@
+@base = http://localhost:3000
+@buyerEmail = buyer9@example.com
+@staffEmail = stylist9@example.com
+# Навчальний приклад пароля, можна змінити.
+@password = StrongPass123!
+
+### 1. Публічний каталог: 200 без токена
+GET {{base}}/clothes
+
+### 2. Захищений профіль: 401 без токена
+GET {{base}}/auth/me
+
+### 3. Зареєструвати покупця: завжди BUYER, роль у тілі заборонена
+# @name buyerRegister
+POST {{base}}/auth/register
+Content-Type: application/json
+
+{"email":"{{buyerEmail}}","password":"{{password}}"}
+
+### 4. Увійти: 200, Access у JSON і Refresh у Set-Cookie
+# @name buyerLogin
+POST {{base}}/auth/login
+Content-Type: application/json
+
+{"email":"{{buyerEmail}}","password":"{{password}}"}
+
+### 5. Профіль BUYER без хешів
+GET {{base}}/auth/me
+Authorization: Bearer {{buyerLogin.response.body.accessToken}}
+
+### 6. BUYER не може створити колекцію: 403
+POST {{base}}/collections
+Authorization: Bearer {{buyerLogin.response.body.accessToken}}
+Content-Type: application/json
+
+{"name":"Заборонена колекція","season":"Осінь"}
+
+### 7. Refresh: 200, cookie REST Client надсилає автоматично
+# У налаштуваннях увімкнено rest-client.rememberCookiesForSubsequentRequests.
+# @name buyerRefresh
+POST {{base}}/auth/refresh
+
+### 8. Профіль із новим Access
+GET {{base}}/auth/me
+Authorization: Bearer {{buyerRefresh.response.body.accessToken}}
+
+### 9. Logout: хеш null, cookie видалена, access також відкликаний
+POST {{base}}/auth/logout
+Authorization: Bearer {{buyerRefresh.response.body.accessToken}}
+
+### 10. Refresh після logout: 401
+POST {{base}}/auth/refresh
+
+### 11. Профіль зі старим Access після logout: 401
+GET {{base}}/auth/me
+Authorization: Bearer {{buyerRefresh.response.body.accessToken}}
+
+### 12. Зареєструвати працівника: спочатку він теж BUYER
+POST {{base}}/auth/register
+Content-Type: application/json
+
+{"email":"{{staffEmail}}","password":"{{password}}"}
+
+### Між кроками 12 і 13 у терміналі проєкту:
+# npm run user:role -- stylist9@example.com STYLIST
+# Ця локальна команда потребує доступу до БД. Публічного API підвищення ролі немає.
+
+### 13. Новий логін після зміни ролі
+# @name staffLogin
+POST {{base}}/auth/login
+Content-Type: application/json
+
+{"email":"{{staffEmail}}","password":"{{password}}"}
+
+### 14. STYLIST може створити колекцію: 201
+# @name collection
+POST {{base}}/collections
+Authorization: Bearer {{staffLogin.response.body.accessToken}}
+Content-Type: application/json
+
+{"name":"Осінь demo 9","season":"Осінь"}
+
+### 15. Створити одяг із трьома типами зв’язків: 201
+# @name clothing
+POST {{base}}/clothes/transactional
+Authorization: Bearer {{staffLogin.response.body.accessToken}}
+Content-Type: application/json
+
+{
+ "title":"Футболка demo 9","price":799.99,"size":"M","material":"Бавовна та льон","color":"Білий",
+ "collectionId":"{{collection.response.body.id}}","materials":[{"name":"Бавовна"},{"name":"Льон"}],
+ "care":{"washTemperature":30,"ironAllowed":true,"instructions":"Делікатне прання"}
+}
+
+### 16. Повний агрегат публічний: 200
+GET {{base}}/clothes/{{clothing.response.body.id}}/aggregate
+
+### 17. Зміна ціни працівником: 200
+PATCH {{base}}/clothes/{{clothing.response.body.id}}
+Authorization: Bearer {{staffLogin.response.body.accessToken}}
+Content-Type: application/json
+
+{"price":850}
+
+### 18. Видалення працівником: 204
+DELETE {{base}}/clothes/{{clothing.response.body.id}}
+Authorization: Bearer {{staffLogin.response.body.accessToken}}
+
+### 19. Колекцію видаляє STYLIST або ADMIN: 204
+DELETE {{base}}/collections/{{collection.response.body.id}}
+Authorization: Bearer {{staffLogin.response.body.accessToken}}

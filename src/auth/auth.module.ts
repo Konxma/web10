@@ -1,19 +1,13 @@
 import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
+import { PassportModule } from '@nestjs/passport';
 import { JwtModule } from '@nestjs/jwt';
-import { randomBytes } from 'node:crypto';
-import { AuthController, AdminGuard } from './auth';
-
-@Module({
-  imports: [
-    JwtModule.registerAsync({
-      useFactory: () => ({
-        secret: process.env.JWT_SECRET || randomBytes(32).toString('hex'),
-        signOptions: { expiresIn: '1h', algorithm: 'HS256' },
-      }),
-    }),
-  ],
-  controllers: [AuthController],
-  providers: [AdminGuard],
-  exports: [AdminGuard, JwtModule],
-})
+import { UsersModule } from '../users/users.module';
+import { AuthService } from './auth.service';
+import { AuthController } from './auth.controller';
+import { JwtStrategy } from './strategies/jwt.strategy';
+import { JwtAuthGuard } from './guards/jwt-auth.guard';
+import { RolesGuard } from './guards/roles.guard';
+@Module({imports:[UsersModule,PassportModule.register({defaultStrategy:'jwt'}),JwtModule.register({})],controllers:[AuthController],
+ providers:[AuthService,JwtStrategy,{provide:APP_GUARD,useClass:JwtAuthGuard},{provide:APP_GUARD,useClass:RolesGuard}]})
 export class AuthModule {}
