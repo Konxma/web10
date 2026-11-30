@@ -1,0 +1,29 @@
+services:
+  mailpit:
+    image: axllent/mailpit:v1.27
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+  app:
+    profiles: ["full"]
+    build: .
+    depends_on:
+      - mailpit
+      - db
+    environment:
+      DATABASE_URL: postgres://web10:local-demo-db@db:5432/web10
+      ADMIN_KEY: ${ADMIN_KEY:-}
+      SMTP_HOST: mailpit
+    ports:
+      - "127.0.0.1:3000:3000"
+  db:
+    profiles: ["full"]
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: web10
+      POSTGRES_PASSWORD: local-demo-db
+      POSTGRES_DB: web10
+    volumes:
+      - db-data:/var/lib/postgresql/data
+volumes:
+  db-data:
