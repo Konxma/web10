@@ -10,8 +10,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
       - run: npm install
@@ -59,8 +59,8 @@ jobs:
               await page.goto(base + '/api/docs');
               await page.getByRole('button', { name: 'Authorize', exact: true }).first().click();
               await page.locator('.auth-container input').fill(accessToken);
-              await page.locator('.auth-container').getByRole('button', { name: 'Authorize', exact: true }).click();
-              await page.getByRole('button', { name: 'Close', exact: true }).last().click();
+              await page.locator('.dialog-ux').getByRole('button', { name: 'Authorize', exact: true }).click();
+              await page.locator('.dialog-ux').getByRole('button', { name: 'Close', exact: true }).last().click();
               const op = page.locator('.opblock-post').filter({ hasText: '/pet-products' });
               await op.locator('.opblock-summary-control').click();
               await op.getByRole('button', { name: 'Try it out' }).click();
