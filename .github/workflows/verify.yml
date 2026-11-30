@@ -1,23 +1,83 @@
-name: Verify practical assignments
+name: Verify T10 and T11 — clothing
 on:
   push:
-    paths: ['.github/workflows/verify.yml', 'src/**', 'test/**', 'package.json']
+    paths: ['.github/workflows/verify.yml', 'src/**', 'test/**', 'package*.json']
   workflow_dispatch:
-permissions:
-  contents: read
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 12
+    permissions:
+      contents: write
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: nest_user
+          POSTGRES_PASSWORD: nest_password
+          POSTGRES_DB: web10_test
+          POSTGRES_INITDB_ARGS: --locale-provider=icu --icu-locale=uk-UA
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DB_HOST: 127.0.0.1
+      DB_PORT: 5432
+      DB_USER: nest_user
+      DB_PASSWORD: nest_password
+      DB_NAME: web10_test
+      TEST_DB_NAME: web10_test
     steps:
       - uses: actions/checkout@v5
+      - name: Prepare corrected source tree
+        run: |
+          if [ -f web10-variant3.zip ]; then
+            git rm -r src test public docs
+            unzip -o web10-variant3.zip
+            git rm web10-variant3.zip
+          fi
       - uses: actions/setup-node@v5
         with:
           node-version: 22
-      - run: npm ci
-      - run: npm run build
-      - run: npm run test:cov
+      - name: Install dependencies
+        run: |
+          if git diff --cached --name-only | grep -qx web10-variant3.zip; then npm install; else npm ci; fi
+      - run: npm run test:lab9
+      - run: npm run test:cov | tee coverage-summary.txt
+      - name: Verify the application in a browser
+        run: |
+          docker compose up -d mailpit
+          npx playwright-core install chromium
+          npm run setup
+          npm start > app.log 2>&1 &
+          curl --retry 20 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:3000/api/docs >/dev/null
+          node scripts/capture-t10-t11.cjs
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          name: web10-coverage
-          path: coverage/lcov-report
+          name: web10-clothing-verification
+          path: |
+            docs/screenshots
+            coverage/lcov-report
+            coverage-summary.txt
+            app.log
+      - name: Publish verified variant 3
+        if: github.ref == 'refs/heads/main'
+        run: |
+          if ! git diff --cached --name-only | grep -qx web10-variant3.zip; then exit 0; fi
+          cat >> README.md <<'MD'
+
+          ## Результати перевірки
+
+          ![Старт продажу колекції та SSE](docs/screenshots/t10-client.png)
+
+          ![Лист про старт сезонної колекції у Mailpit](docs/screenshots/t10-mailpit.png)
+
+          ![Авторизоване створення товару в Swagger](docs/screenshots/t11-swagger.png)
+
+          ![Покриття каталогу тестами](docs/screenshots/t11-coverage.png)
+          MD
+          git add .env.example .dockerignore .gitignore Dockerfile docker-compose.yml README.md jest.config.cjs package*.json tsconfig*.json requests.http docs public scripts src test
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Replace variant 10 with lab9WEB continuation for variant 3'
+          git push origin HEAD:main
