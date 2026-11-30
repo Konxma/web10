@@ -1,0 +1,101 @@
+name: Capture practical assignment evidence
+on:
+  push:
+    paths: ['.github/workflows/evidence.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - run: npm run build
+      - run: npm run test:cov
+      - name: Capture live screenshots
+        env:
+          ADMIN_KEY: local-demo-key
+        run: |
+          docker compose up -d mailpit
+          npm install --no-save playwright
+          npx playwright install chromium
+          npm start > app.log 2>&1 &
+          curl --retry 15 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:3000/api/docs >/dev/null
+          mkdir -p docs/screenshots
+          node <<'JS'
+          const { chromium } = require('playwright');
+          const { pathToFileURL } = require('node:url');
+          (async () => {
+            const browser = await chromium.launch();
+            try {
+              const page = await browser.newPage({ viewport: { width: 1320, height: 1000 } });
+              const other = await browser.newPage();
+              const base = 'http://127.0.0.1:3000';
+              await page.goto(base + '/client.html');
+              await other.goto(base + '/client.html');
+              await page.locator('#socket-status').filter({ hasText: 'Підключено' }).waitFor();
+              await other.locator('#socket-status').filter({ hasText: 'Підключено' }).waitFor();
+              await page.locator('#join').click();
+              await page.locator('#room-events').getByText(/Приєднано/).waitFor();
+              await page.locator('#broadcast').click();
+              await other.locator('#global').getByText('Вітаю з PetPlan!').waitFor();
+              await page.locator('[name=adminKey]').fill('local-demo-key');
+              await page.getByRole('button', { name: 'Надіслати сповіщення' }).click();
+              await page.locator('#room-events').getByText(/Графік оновлено/).waitFor();
+              await page.locator('#sse li').first().waitFor();
+              await page.locator('[name=adminKey]').clear();
+              await page.screenshot({ path: 'docs/screenshots/t10-client.png', fullPage: true });
+              await page.goto('http://127.0.0.1:8025');
+              await page.getByText('PetPlan — оновлення графіка').first().click();
+              await page.getByText('PetPlan — оновлення графіка').first().waitFor();
+              await page.screenshot({ path: 'docs/screenshots/t10-mailpit.png', fullPage: true });
+              const login = await page.request.post(base + '/auth/token', { data: { adminKey: 'local-demo-key' } });
+              const { accessToken } = await login.json();
+              await page.goto(base + '/api/docs');
+              await page.getByRole('button', { name: 'Authorize', exact: true }).first().click();
+              await page.locator('.auth-container input').fill(accessToken);
+              await page.locator('.auth-container').getByRole('button', { name: 'Authorize', exact: true }).click();
+              await page.getByRole('button', { name: 'Close', exact: true }).last().click();
+              const op = page.locator('.opblock-post').filter({ hasText: '/pet-products' });
+              await op.locator('.opblock-summary-control').click();
+              await op.getByRole('button', { name: 'Try it out' }).click();
+              await op.locator('textarea').fill(JSON.stringify({ title: 'Корм для котів', price: 249.9, animalType: 'cat' }));
+              const created = page.waitForResponse(r => r.url() === base + '/pet-products' && r.request().method() === 'POST');
+              await op.getByRole('button', { name: 'Execute' }).click();
+              if ((await created).status() !== 201) throw new Error('Swagger did not receive HTTP 201');
+              await op.locator('.live-responses-table').waitFor();
+              await op.screenshot({ path: 'docs/screenshots/t11-swagger.png', style: '.curl-command { display: none !important; }' });
+              await page.goto(pathToFileURL(process.cwd() + '/coverage/lcov-report/index.html').href);
+              await page.screenshot({ path: 'docs/screenshots/t11-coverage.png', fullPage: true });
+            } finally {
+              await browser.close();
+            }
+          })().catch(error => { console.error(error); process.exitCode = 1; });
+          JS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: web10-verification
+          path: |
+            docs/screenshots
+            coverage/lcov-report
+            app.log
+      - name: Publish screenshots
+        if: github.ref == 'refs/heads/main'
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if ! grep -q '^## Результати перевірки' README.md; then
+            printf '\n## Результати перевірки\n\n![Клієнт Socket.IO і SSE](docs/screenshots/t10-client.png)\n\n![Лист у Mailpit](docs/screenshots/t10-mailpit.png)\n\n![Авторизований запит у Swagger](docs/screenshots/t11-swagger.png)\n\n![Покриття тестами](docs/screenshots/t11-coverage.png)\n' >> README.md
+          fi
+          git add README.md docs/screenshots package-lock.json
+          git rm --ignore-unmatch web10.zip
+          if ! git diff --cached --quiet; then
+            git commit -m 'Record verified screenshots and dependency lock'
+            git push origin HEAD:main
+          fi
