@@ -34,6 +34,8 @@ jobs:
             git rm -r src test public docs
             unzip -o web10-variant3.zip
             sed -i '/      const elapsed =/i\      if (response.headersSent) return;' src/common/interceptors/timing.interceptor.ts
+            sed -i '/await page.goto(base + .*api.docs/i\    const swaggerLogin = await page.request.post(base + "/auth/login", { data: { email, password } });\n    const swaggerSession = await swaggerLogin.json();' scripts/capture-t10-t11.cjs
+            sed -i 's/.fill(accessToken)/.fill(swaggerSession.accessToken)/' scripts/capture-t10-t11.cjs
             git rm web10-variant3.zip
           fi
       - uses: actions/setup-node@v5
