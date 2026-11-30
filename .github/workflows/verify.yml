@@ -33,6 +33,7 @@ jobs:
           if [ -f web10-variant3.zip ]; then
             git rm -r src test public docs
             unzip -o web10-variant3.zip
+            sed -i '/      const elapsed =/i\      if (response.headersSent) return;' src/common/interceptors/timing.interceptor.ts
             git rm web10-variant3.zip
           fi
       - uses: actions/setup-node@v5
@@ -42,7 +43,8 @@ jobs:
         run: |
           if git diff --cached --name-only | grep -qx web10-variant3.zip; then npm install; else npm ci; fi
       - run: npm run test:lab9
-      - run: npm run test:cov | tee coverage-summary.txt
+      - shell: bash
+        run: npm run test:cov | tee coverage-summary.txt
       - name: Verify the application in a browser
         run: |
           docker compose up -d mailpit
