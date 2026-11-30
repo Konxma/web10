@@ -14,6 +14,6 @@ import { AuthController, AdminGuard } from './auth';
   ],
   controllers: [AuthController],
   providers: [AdminGuard],
-  exports: [AdminGuard],
+  exports: [AdminGuard, JwtModule],
 })
 export class AuthModule {}
