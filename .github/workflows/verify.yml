@@ -1,14 +1,14 @@
 name: Verify T10 and T11 — clothing
 on:
   push:
-    paths: ['.github/workflows/verify.yml', 'src/**', 'test/**', 'package*.json']
+    paths: ['src/**', 'test/**', 'package*.json']
   workflow_dispatch:
 jobs:
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     permissions:
-      contents: write
+      contents: read
     services:
       postgres:
         image: postgres:16
@@ -28,22 +28,10 @@ jobs:
       TEST_DB_NAME: web10_test
     steps:
       - uses: actions/checkout@v5
-      - name: Prepare corrected source tree
-        run: |
-          if [ -f web10-variant3.zip ]; then
-            git rm -r src test public docs
-            unzip -o web10-variant3.zip
-            sed -i '/      const elapsed =/i\      if (response.headersSent) return;' src/common/interceptors/timing.interceptor.ts
-            sed -i '/await page.goto(base + .*api.docs/i\    const swaggerLogin = await page.request.post(base + "/auth/login", { data: { email, password } });\n    const swaggerSession = await swaggerLogin.json();' scripts/capture-t10-t11.cjs
-            sed -i 's/.fill(accessToken)/.fill(swaggerSession.accessToken)/' scripts/capture-t10-t11.cjs
-            git rm web10-variant3.zip
-          fi
       - uses: actions/setup-node@v5
         with:
           node-version: 22
-      - name: Install dependencies
-        run: |
-          if git diff --cached --name-only | grep -qx web10-variant3.zip; then npm install; else npm ci; fi
+      - run: npm ci
       - run: npm run test:lab9
       - shell: bash
         run: npm run test:cov | tee coverage-summary.txt
@@ -64,24 +52,3 @@ jobs:
             coverage/lcov-report
             coverage-summary.txt
             app.log
-      - name: Publish verified variant 3
-        if: github.ref == 'refs/heads/main'
-        run: |
-          if ! git diff --cached --name-only | grep -qx web10-variant3.zip; then exit 0; fi
-          cat >> README.md <<'MD'
-
-          ## Результати перевірки
-
-          ![Старт продажу колекції та SSE](docs/screenshots/t10-client.png)
-
-          ![Лист про старт сезонної колекції у Mailpit](docs/screenshots/t10-mailpit.png)
-
-          ![Авторизоване створення товару в Swagger](docs/screenshots/t11-swagger.png)
-
-          ![Покриття каталогу тестами](docs/screenshots/t11-coverage.png)
-          MD
-          git add .env.example .dockerignore .gitignore Dockerfile docker-compose.yml README.md jest.config.cjs package*.json tsconfig*.json requests.http docs public scripts src test
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m 'Replace variant 10 with lab9WEB continuation for variant 3'
-          git push origin HEAD:main
